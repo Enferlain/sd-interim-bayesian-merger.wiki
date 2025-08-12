@@ -1,66 +1,83 @@
 # Optimization Strategies
 
-Choosing the right optimizer settings, sampling methods, and acquisition functions can significantly impact the efficiency and effectiveness of finding optimal merge parameters.
+This guide covers the settings that control the optimization process itself. `sd-optim` uses [Optuna](https://optuna.org/) as its primary, feature-rich optimization framework. Choosing the right strategy can significantly impact the efficiency and effectiveness of finding optimal merge parameters.
 
-## Optimizer Recommendations (General Guidelines)
+## Optuna Dashboard
 
-These are starting points; the best settings depend heavily on the specific models being merged, the merge method, and the scorer used. Experimentation is key!
+One of Optuna's most powerful features is its real-time dashboard. If `launch_dashboard: True` is set in your `config.yaml`, it will start automatically. You can access it at `http://localhost:8080` (or your configured port).
 
-*   **Short Runs (1-10 exploitation iterations):**
-    *   *Goal:* Find *some* improvement quickly.
-    *   *Optimizer:* BayesOpt or Optuna.
-    *   *Acquisition Function (BayesOpt):* `poi` (Probability of Improvement) - Favors exploiting known good areas.
-    *   *Sampler (BayesOpt Initial / Optuna Startup):* `latin_hypercube` (LHS) or `random` are often sufficient for initial coverage.
-    *   *BayesOpt `bounds_transformer` (`optimizer.bounds_transformer.enabled`):* `True` - Can help narrow the search quickly, potentially sacrificing global exploration.
-    *   *Optuna Pruner:* Less critical for very short runs.
+The dashboard allows you to:
+*   Monitor the best score over time.
+*   See which trials are running, completed, or pruned.
+*   View plots like parameter importance and slice plots as the study progresses.
+*   Analyze relationships between parameters and scores.
 
-*   **Medium Runs (10-50 exploitation iterations):**
-    *   *Goal:* Balance exploration and exploitation.
-    *   *Optimizer:* BayesOpt or Optuna.
-    *   *Acquisition Function (BayesOpt):* `ei` (Expected Improvement) with `xi` around `0.01` to `0.1`. Provides a good balance.
-    *   *Sampler (BayesOpt Initial / Optuna Startup):* `sobol` or `halton` provide better, more uniform coverage of the parameter space than pure random, which is beneficial for higher dimensions (many parameters). `lhs` is also a good option. Optuna's `TPESampler` (default) or `QMCSampler` often work well here.
-    *   *BayesOpt `bounds_transformer` (`optimizer.bounds_transformer.enabled`):* `True` or `False`. Experiment based on whether you think the optimum is likely within a smaller region. `True` might speed up convergence if the initial points were good; `False` allows broader exploration.
-    *   *Optuna Pruner:* `median` pruning can start eliminating unpromising trials.
+## Optuna Samplers
 
-*   **Long Runs (50+ exploitation iterations):**
-    *   *Goal:* Prioritize thorough exploration to find the global optimum.
-    *   *Optimizer:* BayesOpt or Optuna.
-    *   *Acquisition Function (BayesOpt):* `ucb` (Upper Confidence Bound) with `kappa` around `2.5` to `5.0`. Encourages exploring uncertain regions. Consider using `kappa_decay` to shift towards exploitation later in the run.
-    *   *Sampler (BayesOpt Initial / Optuna Startup):* `sobol` is generally recommended for its uniform coverage in high dimensions. Optuna's `TPESampler` or `QMCSampler` (`sobol` or `halton` type) are strong choices.
-    *   *BayesOpt `bounds_transformer` (`optimizer.bounds_transformer.enabled`):* Consider starting with `False` to avoid prematurely discarding regions, potentially enabling it later if convergence stalls.
-    *   *Optuna Pruner:* `median` or `successive_halving` can save significant time by stopping unpromising trials early.
+The sampler is the algorithm that chooses which parameter values to try in the next iteration. You configure it in `config.yaml` under `optimizer.optuna_config.sampler`.
 
-## Sampling Methods (Initial Points / BayesOpt `sampler`)
+*   **`tpe` (Tree-structured Parzen Estimator):** **(Default & Recommended)** A sophisticated algorithm that uses the history of past trials to predict promising new areas to explore. It provides an excellent balance between exploration and exploitation.
+*   **`cmaes` (Covariance Matrix Adaptation Evolution Strategy):** A powerful evolutionary algorithm that works well for continuous, non-linear, and complex search spaces. It can be very effective but may require more `init_points` to get started.
+*   **`qmc` (Quasi-Monte Carlo):** Uses a low-discrepancy sequence (like `sobol` or `halton`) to sample points more uniformly than pure random. Excellent for ensuring even coverage of the search space, especially in high dimensions.
+*   **`random`:** Purely random sampling. Simple and effective for very short runs or as a baseline.
+*   **`grid`:** Exhaustively tries all combinations of parameters defined in the `search_space`. Only practical for a very small number of parameters with few options.
 
-These methods determine how the initial `init_points` (BayesOpt) or `n_startup_trials` (Optuna, effectively) are chosen before the main optimization loop begins. A good initial sampling helps the optimizer build a better model of the search space.
+### Sampler-Specific Configuration
 
-*   **`random`:** Purely random sampling. Simple, but can lead to clustering and undersampling in high dimensions.
-*   **`latin_hypercube` (LHS):** Generates points that are evenly distributed across each parameter dimension individually, while still being random overall. Good for moderate dimensions (~ up to 15-20 parameters).
-*   **`sobol`:** A quasi-random low-discrepancy sequence. Ensures very uniform coverage, especially good for high-dimensional spaces (20+ parameters), avoiding gaps and clusters. Excellent for reproducible exploration.
-*   **`halton`:** Another quasi-random low-discrepancy sequence. Similar to Sobol but can exhibit correlations in very high dimensions. Often works well in moderate dimensions.
+You can fine-tune the behavior of each sampler:
 
-*(Note: For Optuna, the specific startup behavior depends on the chosen `optimizer.sampler.type`. TPE often uses random initially, while QMC uses its specific sequence from the start).*
+```yaml
+# Example for TPE (the default)
+sampler:
+  type: tpe
+  multivariate: True # Can capture correlations between parameters.
+  group: True        # Group parameters together for optimization.
+```
+```yaml
+# Example for QMC
+sampler:
+  type: qmc
+  qmc_type: 'sobol' # Type of sequence: 'sobol', 'halton', or 'lhs'.
+  scramble: True    # If True, scrambles the sequence points.
+```
+```yaml
+# Example for CMA-ES
+sampler:
+  type: cmaes
+  restart_strategy: 'ipop' # Strategy for restarting: 'ipop', 'bipop', or null.
+  sigma0: 0.1             # Initial step-size.
+```
 
-## Acquisition Functions (Bayesian Optimization Only)
+## Early Stopping
 
-The acquisition function guides the *exploitation* phase (`n_iters`) by deciding which point in the parameter space looks most promising to evaluate next based on the surrogate model (Gaussian Process).
+This feature helps save time by automatically stopping an entire study if it's no longer making progress.
 
-*   **`poi` (Probability of Improvement):**
-    *   *Mechanism:* Calculates the probability that a point will yield a score better than the current best score by at least `xi`.
-    *   *Behavior:* Tends to be **exploitative**, focusing heavily on areas already known to be good. Can get stuck in local optima. Useful for quick refinement if you're already close.
-    *   *Parameter (`xi`):* Controls the minimum required improvement. Larger `xi` demands more potential improvement, becoming more conservative (more exploitative of peaks). Smaller `xi` allows exploring smaller potential gains.
+> [!NOTE]
+> **Trial Pruning is not applicable** in the current version. Pruning requires intermediate results within a single trial to stop it early. Since a trial's final score is an average of all generated images, there is no intermediate value to report to the pruner.
+>
+> **Future Possibilities:** A future update might explore a custom pruning callback. For example, if the first image generated in a batch receives a very low score (e.g., 0.0), the system could be configured to abort the rest of the generations for that trial, saving significant time. This would allow the pruner to discard obviously broken merges early.
 
-*   **`ei` (Expected Improvement):**
-    *   *Mechanism:* Calculates the *expected* amount by which a point will improve upon the current best score, considering both the predicted mean score and the uncertainty (variance) at that point.
-    *   *Behavior:* Offers a good **balance** between exploration (points with high uncertainty, even if the mean isn't the highest) and exploitation (points with high predicted mean score). Often a good default choice.
-    *   *Parameter (`xi`):* A small value added to avoid over-exploitation near the current best. Larger `xi` slightly favors more exploitation. `0.01` is a common default.
+*   **Early Stopping (`early_stopping: True`):** This stops the *entire study* if no improvement has been seen for a certain number of trials.
+    *   `patience`: The number of trials to wait for an improvement before stopping.
+    *   `min_improvement`: The minimum score increase required to be considered an "improvement" and reset the patience counter.
 
-*   **`ucb` (Upper Confidence Bound):**
-    *   *Mechanism:* Selects points based on an optimistic upper bound of the score, calculated as `predicted_mean + kappa * predicted_stddev`.
-    *   *Behavior:* Directly balances exploration and exploitation via the `kappa` parameter. Higher `kappa` encourages more **exploration** (visiting uncertain regions, even if the predicted mean is lower). Lower `kappa` favors **exploitation** (sticking closer to high-predicted means).
-    *   *Parameter (`kappa`):* Controls the exploration trade-off. Typical values range from 1.0 to 5.0.
-    *   *Parameter (`kappa_decay`):* Gradually reduces `kappa` over iterations (after `kappa_decay_delay`), shifting focus from exploration to exploitation as the optimization progresses.
+## General Guidelines
 
-## Optuna Samplers and Pruners
+*   **For most users:** Stick with the default `tpe` sampler. It's robust and effective. Set `init_points` to `10-20` and `n_iters` to `20-50` for a solid run.
+*   **For complex merges with many parameters (>15):** Consider using the `qmc` sampler with `qmc_type: sobol` to ensure the entire search space is explored evenly during the initial `init_points` phase.
+*   **For long runs (50+ iterations):** Enabling `early_stopping: True` can prevent wasting time on a study that has already converged.
+*   **If you are refining a known good area:** The `cmaes` sampler can be very efficient at finding the precise local optimum if you have a good starting point.
 
-Optuna offers a wider variety of samplers and pruners. Refer to the [Optuna Documentation](https://optuna.readthedocs.io/en/stable/reference/samplers/index.html) for detailed explanations of each sampler (`TPE`, `CMAES`, `QMC`, `GP`, etc.) and pruner (`MedianPruner`, `SuccessiveHalvingPruner`). Configure them via the `optimizer.sampler` and `optimizer.use_pruning`/`optimizer.pruner_type` settings in `config.yaml`.
+---
+
+## Bayesian Optimization Backend (Experimental)
+
+`sd-optim` also includes a backend using the `bayesian-optimization` library. As noted in the `README.md`, this backend is currently **untested**. The following information is provided for reference.
+
+### Acquisition Functions (Bayesian Optimization Only)
+
+The acquisition function guides the exploitation phase by deciding which point looks most promising to evaluate next.
+
+*   **`ucb` (Upper Confidence Bound):** Encourages **exploration** by balancing the predicted score with the uncertainty of that prediction. Good for thorough searches.
+*   **`ei` (Expected Improvement):** Offers a good **balance** between exploration and exploitation. Often a good default choice.
+*   **`poi` (Probability of Improvement):** Tends to be **exploitative**, focusing heavily on areas already known to be good. Can get stuck in local optima.

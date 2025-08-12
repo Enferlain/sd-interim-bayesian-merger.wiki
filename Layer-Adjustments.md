@@ -1,6 +1,8 @@
-# Layer Adjustments (Informational)
+# Layer Adjustments (Experimental)
 
-*(Note: The `layer_adjust` optimization mode requires specific setup and its integration with the current sd-mecha backend may need further review. This page primarily describes the parameters.)*
+> [!WARNING]
+> **This feature is experimental and not fully implemented.**
+> As noted in the project's `README.md`, the `layer_adjust` optimization mode is a planned feature. While the configuration options are described here for informational purposes, they are not guaranteed to be functional.
 
 The `layer_adjustments` component in `optimization_guide.yaml` allows for fine-tuning specific layers, primarily affecting color, contrast, and detail. These parameters are typically applied *after* a model is loaded, modifying its weights directly before generation.
 

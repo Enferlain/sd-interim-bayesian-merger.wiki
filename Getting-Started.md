@@ -8,7 +8,8 @@ This guide covers the basic setup required to get `sd-optim` running.
 2.  **Supported WebUI:** A functional local installation of a supported Stable Diffusion WebUI, such as:
     *   [AUTOMATIC1111/stable-diffusion-webui](https://github.com/AUTOMATIC1111/stable-diffusion-webui)
     *   [lllyasviel/stable-diffusion-webui-forge](https://github.com/lllyasviel/stable-diffusion-webui-forge)
-    *   *(Add other supported UIs like Swarm, Comfy if applicable)*
+    *   [Stability-AI/StableSwarmUI](https://github.com/Stability-AI/StableSwarmUI)
+    *(Swarm not tested yet. Support for ComfyUI and others is planned).*
     You need to know how to launch your WebUI with the necessary API flags enabled (usually `--api`).
 3.  **Git:** Required for cloning the repository.
 
@@ -23,9 +24,8 @@ This guide covers the basic setup required to get `sd-optim` running.
     ```
 2.  **Clone the Repository:** Use `git clone` to download the `sd-optim` code.
     ```bash
-    git clone https://github.com/your-github-username/sd-optim.git sd-optim
+    git clone https://github.com/enferlain/sd-optim.git sd-optim
     ```
-    *(**Note:** Replace the URL with the actual repository URL once you have it! Also, update `sd-optim` if the final folder name is different)*
 3.  **Install Dependencies:** Navigate into the newly cloned `sd-optim` directory and install the required Python packages.
     ```bash
     cd sd-optim
@@ -44,7 +44,7 @@ This guide covers the basic setup required to get `sd-optim` running.
 2.  **Copy Template Files:** Copy the following template files, removing the `.tmpl` part:
     *   `config.tmpl.yaml` -> `config.yaml`
     *   `optimization_guide/guide.tmpl.yaml` -> `optimization_guide/guide.yaml`
-    *   `payloads/cargo_*.tmpl.yaml` -> `payloads/cargo_*.yaml` (Copy the template corresponding to the `webui` you set in `config.yaml`, e.g., `cargo_forge.tmpl.yaml` -> `cargo_forge.yaml`)
+    *   `payloads/cargo_WEBUI.tmpl.yaml` -> `payloads/cargo_WEBUI.yaml` (Copy the template corresponding to the `webui` you set in `config.yaml`, e.g., `cargo_forge.yaml`).
     *   `payloads/cargo/payload.tmpl.yaml` -> `payloads/cargo/payload.yaml` (You will likely create multiple payload files later).
 
 3.  **Edit Configuration Files:** You *must* edit these newly created `.yaml` files to match your setup:
@@ -62,7 +62,7 @@ This guide covers the basic setup required to get `sd-optim` running.
 2.  **Run the Script:** Open a *new* terminal or command prompt, navigate to the `sd-optim` extension directory, and run the main script:
     ```bash
     cd /path/to/stable-diffusion-webui/extensions/sd-optim
-    python bayesian_merger.py
+    python sd_optim.py
     ```
     *(Note: Ensure the Python environment where you installed the requirements is active).*
 
